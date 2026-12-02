@@ -28,6 +28,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Find casks to validate
         id: targets
@@ -92,7 +93,6 @@ jobs:
         shell: bash
         env:
           TARGET_CASKS: ${{ steps.targets.outputs.casks }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
           HOMEBREW_NO_AUTO_UPDATE: "1"
         run: |
           set -euo pipefail
@@ -103,6 +103,8 @@ jobs:
             exit 1
           fi
 
+          repo_name="${GITHUB_REPOSITORY#*/}"
+          TAP_NAME="${GITHUB_REPOSITORY%/*}/${repo_name#homebrew-}"
           declare -a QUALIFIED_CASKS=()
           for cask in "${CASKS[@]}"; do
             if [[ ! "$cask" =~ ^[a-z0-9-]+$ ]]; then
@@ -110,7 +112,7 @@ jobs:
               exit 1
             fi
             ruby -c "Casks/${cask}.rb"
-            QUALIFIED_CASKS+=("${GITHUB_REPOSITORY}/${cask}")
+            QUALIFIED_CASKS+=("${TAP_NAME}/${cask}")
           done
 
           TAP_DIR="$(brew --repository)/Library/Taps/${GITHUB_REPOSITORY}"
@@ -120,6 +122,6 @@ jobs:
           mkdir -p "$(dirname "$TAP_DIR")"
           ln -sf "$(pwd)" "$TAP_DIR"
 
-          brew trust "$GITHUB_REPOSITORY"
+          brew trust --cask "${QUALIFIED_CASKS[@]}"
           brew style "${QUALIFIED_CASKS[@]}"
           brew audit --cask --strict "${QUALIFIED_CASKS[@]}"

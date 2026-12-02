@@ -94,14 +94,16 @@ jobs:
           echo "::notice::New version available: $NEW_CASK_VERSION"
           echo "::endgroup::"
 
-          echo "new_version=$NEW_CASK_VERSION" >> "$GITHUB_OUTPUT"
-          echo "new_version_display=$NEW_VERSION" >> "$GITHUB_OUTPUT"
-          echo "old_version=$CURRENT_VERSION" >> "$GITHUB_OUTPUT"
-          echo "arm_url=$ARM_URL" >> "$GITHUB_OUTPUT"
-          echo "arm_expected_sha=$ARM_EXPECTED_SHA" >> "$GITHUB_OUTPUT"
-          echo "intel_url=$INTEL_URL" >> "$GITHUB_OUTPUT"
-          echo "intel_expected_sha=$INTEL_EXPECTED_SHA" >> "$GITHUB_OUTPUT"
-          echo "update_needed=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "new_version=$NEW_CASK_VERSION"
+            echo "new_version_display=$NEW_VERSION"
+            echo "old_version=$CURRENT_VERSION"
+            echo "arm_url=$ARM_URL"
+            echo "arm_expected_sha=$ARM_EXPECTED_SHA"
+            echo "intel_url=$INTEL_URL"
+            echo "intel_expected_sha=$INTEL_EXPECTED_SHA"
+            echo "update_needed=true"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Download and verify ARM64
         id: download_arm
@@ -128,7 +130,6 @@ jobs:
         uses: ./.github/actions/commit-update
         with:
           cask_name: longbridge-desktop
-          display_name: "Longbridge Desktop"
           new_version: ${{ steps.check.outputs.new_version }}
           new_version_display: ${{ steps.check.outputs.new_version_display }}
           old_version: ${{ steps.check.outputs.old_version }}

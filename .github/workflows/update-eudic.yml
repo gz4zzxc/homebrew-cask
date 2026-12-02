@@ -61,11 +61,13 @@ jobs:
 
           URL="https://static.eudic.net/pkg/eudicmac.dmg?v=${BUILD}"
 
-          echo "new_version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
-          echo "new_version_display=$SHORT" >> "$GITHUB_OUTPUT"
-          echo "old_version=$CURRENT_VERSION" >> "$GITHUB_OUTPUT"
-          echo "download_url=$URL" >> "$GITHUB_OUTPUT"
-          echo "update_needed=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "new_version=$NEW_VERSION"
+            echo "new_version_display=$SHORT"
+            echo "old_version=$CURRENT_VERSION"
+            echo "download_url=$URL"
+            echo "update_needed=true"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Download and verify
         id: download
@@ -81,7 +83,6 @@ jobs:
         uses: ./.github/actions/commit-update
         with:
           cask_name: eudic
-          display_name: "Eudic"
           new_version: ${{ steps.check.outputs.new_version }}
           old_version: ${{ steps.check.outputs.old_version }}
           new_sha256: ${{ steps.download.outputs.sha256 }}

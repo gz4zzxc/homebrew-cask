@@ -48,9 +48,11 @@ jobs:
           echo "Resolved URL token: $URL_TOKEN"
           echo "::endgroup::"
 
-          echo "url=$URL" >> "$GITHUB_OUTPUT"
-          echo "url_token=$URL_TOKEN" >> "$GITHUB_OUTPUT"
-          echo "old_version=$CURRENT_VERSION" >> "$GITHUB_OUTPUT"
+          {
+            echo "url=$URL"
+            echo "url_token=$URL_TOKEN"
+            echo "old_version=$CURRENT_VERSION"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Download and verify
         id: download
@@ -107,17 +109,18 @@ jobs:
 
           echo "::notice::New version available: $NEW_VERSION"
 
-          echo "new_version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
-          echo "new_version_display=$ACTUAL_VERSION" >> "$GITHUB_OUTPUT"
-          echo "update_needed=true" >> "$GITHUB_OUTPUT"
-          echo "old_version=$OLD_VERSION" >> "$GITHUB_OUTPUT"
+          {
+            echo "new_version=$NEW_VERSION"
+            echo "new_version_display=$ACTUAL_VERSION"
+            echo "update_needed=true"
+            echo "old_version=$OLD_VERSION"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Commit and push
         if: steps.check.outputs.update_needed == 'true'
         uses: ./.github/actions/commit-update
         with:
           cask_name: catalyst-browse
-          display_name: "Catalyst Browse"
           new_version: ${{ steps.check.outputs.new_version }}
           new_version_display: ${{ steps.check.outputs.new_version_display }}
           old_version: ${{ steps.check.outputs.old_version }}

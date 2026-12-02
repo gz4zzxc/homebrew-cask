@@ -4,9 +4,6 @@ inputs:
   cask_name:
     description: 'Name of the cask (e.g., aliyundrive)'
     required: true
-  display_name:
-    description: 'Display name for the cask (e.g., AliyunDrive)'
-    required: true
   new_version:
     description: 'New version string'
     required: true
@@ -36,7 +33,6 @@ runs:
       shell: bash
       env:
         CASK_NAME: ${{ inputs.cask_name }}
-        DISPLAY_NAME: ${{ inputs.display_name }}
         NEW_VERSION: ${{ inputs.new_version }}
         OLD_VERSION: ${{ inputs.old_version }}
         DISPLAY_VERSION: ${{ inputs.new_version_display }}
@@ -55,11 +51,6 @@ runs:
 
         if [[ ! "$CASK_NAME" =~ ^[a-z0-9-]+$ ]]; then
           echo "::error::Invalid cask_name format: $CASK_NAME"
-          exit 1
-        fi
-
-        if [[ -z "$DISPLAY_NAME" ]]; then
-          echo "::error::display_name is required but empty"
           exit 1
         fi
 
@@ -95,6 +86,11 @@ runs:
 
         if [[ ! "$DOWNLOAD_URL" =~ ^https://[^[:space:]]+$ ]]; then
           echo "::error::Invalid download_url format: $DOWNLOAD_URL"
+          exit 1
+        fi
+
+        if [[ -n "$NEW_SHA256" && ( -n "$NEW_SHA256_ARM" || -n "$NEW_SHA256_INTEL" ) ]]; then
+          echo "::error::Choose universal or architecture-specific checksums"
           exit 1
         fi
 
@@ -150,63 +146,8 @@ runs:
       run: |
         set -euo pipefail
 
-        # Cross-platform sed function (macOS/BSD vs GNU sed)
-        safe_sed() {
-          if [[ "$(uname)" == "Darwin" ]]; then
-            sed -i '' "$@"
-          else
-            sed -i "$@"
-          fi
-        }
-
-        # Fallback for DISPLAY_VERSION if empty
-        DISPLAY_VERSION="${DISPLAY_VERSION:-$NEW_VERSION}"
-
-        # 记录更新摘要
-        echo "::group::Update Summary"
-        echo "Cask: $CASK_NAME"
-        echo "New Version: $NEW_VERSION"
-        if [[ -n "$NEW_SHA256" ]]; then echo "SHA256: $NEW_SHA256"; fi
-        if [[ -n "$NEW_SHA256_INTEL" ]]; then echo "Intel SHA256: $NEW_SHA256_INTEL"; fi
-        if [[ -n "$NEW_SHA256_ARM" ]]; then echo "ARM SHA256: $NEW_SHA256_ARM"; fi
-        echo "::endgroup::"
-
-        # Update Cask file
-        safe_sed "s/^  version \".*\"/  version \"$NEW_VERSION\"/" "Casks/$CASK_NAME.rb"
-
-        if [[ -n "$NEW_SHA256" ]]; then
-          safe_sed "s/^  sha256 \".*\"/  sha256 \"$NEW_SHA256\"/" "Casks/$CASK_NAME.rb"
-        fi
-
-        if [[ -n "$NEW_SHA256_ARM" ]]; then
-          safe_sed "s/^  sha256 arm:   \".*\",/  sha256 arm:   \"$NEW_SHA256_ARM\",/" "Casks/$CASK_NAME.rb"
-        fi
-
-        if [[ -n "$NEW_SHA256_INTEL" ]]; then
-          safe_sed "s/^         intel: \".*\"/         intel: \"$NEW_SHA256_INTEL\"/" "Casks/$CASK_NAME.rb"
-        fi
-
-        # Update README
-        # Use a more robust sed pattern to handle potential special characters in version
-        # Escape special characters in version string for sed
-        ESCAPED_VERSION=$(echo "$DISPLAY_VERSION" | sed 's/[][\/&.*^$\\]/\\&/g')
-        # Match cask name with flexible spacing, then replace the version column
-        safe_sed "s/| \`$CASK_NAME\`[[:space:]]*|[[:space:]]*[^|]*[[:space:]]*|/| \`$CASK_NAME\` | $ESCAPED_VERSION |/" README.md
-
-        echo "::notice::Cask file updated successfully"
-        echo "::notice::README.md updated successfully"
-
-    - name: Validate
-      shell: bash
-      env:
-        CASK_NAME: ${{ inputs.cask_name }}
-      run: |
-        if [[ -f "Casks/$CASK_NAME.rb" ]]; then
-          ruby -c "Casks/$CASK_NAME.rb"
-        else
-          echo "::warning::Cask file Casks/$CASK_NAME.rb not found, skipping syntax check"
-        fi
-        grep "\`$CASK_NAME\`" README.md | cat
+        ruby "$GITHUB_ACTION_PATH/update.rb"
+        ruby -c "Casks/$CASK_NAME.rb"
 
     - name: Validate with brew
       shell: bash
@@ -218,9 +159,9 @@ runs:
         # Homebrew requires cask names (not file paths) for brew audit/style.
         # The CI checkout is not at Homebrew's tap directory, so we symlink it
         # so that Homebrew can discover the cask by fully-qualified name.
-        # Handle both HTTPS (including token-based) and SSH remote URLs.
-        TAP_NAME=$(git remote get-url origin | sed -E 's|.*github.com[:/]||; s|\.git$||')
-        TAP_DIR="$(brew --repository)/Library/Taps/${TAP_NAME}"
+        TAP_DIR="$(brew --repository)/Library/Taps/${GITHUB_REPOSITORY}"
+        repo_name="${GITHUB_REPOSITORY#*/}"
+        TAP_NAME="${GITHUB_REPOSITORY%/*}/${repo_name#homebrew-}"
 
         if [[ -d "$TAP_DIR" && ! -L "$TAP_DIR" ]]; then
           rm -rf "$TAP_DIR"
@@ -228,8 +169,7 @@ runs:
         mkdir -p "$(dirname "$TAP_DIR")"
         ln -sf "$(pwd)" "$TAP_DIR"
 
-        # Trust the tap so brew audit/style can load casks from it
-        brew trust "$TAP_NAME"
+        brew trust --cask "${TAP_NAME}/${CASK_NAME}"
 
         brew style "${TAP_NAME}/${CASK_NAME}"
         brew audit --cask --strict "${TAP_NAME}/${CASK_NAME}"
@@ -239,7 +179,6 @@ runs:
       env:
         GITHUB_REF: ${{ github.ref }}
         CASK_NAME: ${{ inputs.cask_name }}
-        DISPLAY_NAME: ${{ inputs.display_name }}
         NEW_VERSION: ${{ inputs.new_version }}
         OLD_VERSION: ${{ inputs.old_version }}
         NEW_VERSION_DISPLAY: ${{ inputs.new_version_display }}
@@ -260,9 +199,6 @@ runs:
         git config user.name "github-actions[bot]"
         git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
         git add "Casks/$CASK_NAME.rb" README.md
-
-        # Use provided display name
-        FINAL_DISPLAY_NAME="$DISPLAY_NAME"
 
         COMMIT_MSG="cask ${CASK_NAME}: update to ${NEW_VERSION}"
 
