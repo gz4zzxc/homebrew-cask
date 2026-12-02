@@ -70,10 +70,12 @@ jobs:
 
           URL="https://github.com/X1a0He/Adobe-Downloader/releases/download/${TAG}/Adobe.Downloader.dmg"
 
-          echo "new_version=$TAG" >> "$GITHUB_OUTPUT"
-          echo "old_version=$CURRENT_VERSION" >> "$GITHUB_OUTPUT"
-          echo "download_url=$URL" >> "$GITHUB_OUTPUT"
-          echo "update_needed=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "new_version=$TAG"
+            echo "old_version=$CURRENT_VERSION"
+            echo "download_url=$URL"
+            echo "update_needed=true"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Download and verify
         id: download
@@ -89,7 +91,6 @@ jobs:
         uses: ./.github/actions/commit-update
         with:
           cask_name: adobe-downloader
-          display_name: "Adobe Downloader"
           new_version: ${{ steps.check.outputs.new_version }}
           old_version: ${{ steps.check.outputs.old_version }}
           new_sha256: ${{ steps.download.outputs.sha256 }}

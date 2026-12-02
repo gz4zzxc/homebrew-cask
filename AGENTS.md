@@ -20,7 +20,7 @@ brew style gz4zzxc/cask/<token>
 brew audit --cask --strict gz4zzxc/cask/<token>
 ```
 
-The tap must be added and trusted first; see [README.md](README.md#使用). Use `brew livecheck --cask gz4zzxc/cask/<token>` when changing version detection. Verify installation, launch, uninstall, and `zap` paths when the change affects those behaviors. Documentation-only changes need no cask checks.
+Add the tap and trust the target cask with `brew trust --cask gz4zzxc/cask/<token>` first; see [README.md](README.md#使用). Use `brew livecheck --cask gz4zzxc/cask/<token>` when changing version detection. Verify installation, launch, uninstall, and `zap` paths when the change affects those behaviors. Documentation-only changes need no cask checks.
 
 ## Commits and PRs
 

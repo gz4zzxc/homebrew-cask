@@ -4,21 +4,14 @@
 
 ## 使用
 
-添加并信任此 tap（[Homebrew Tap Trust](https://docs.brew.sh/Tap-Trust)）：
-
-```bash
-brew tap gz4zzxc/homebrew-cask
-brew trust gz4zzxc/cask
-```
-
-使用下表中的 cask 名称安装或更新：
+使用完全限定名安装，只需信任所选 cask。以 QuickOutline 为例：
 
 ```bash
 brew install --cask gz4zzxc/cask/quick-outline
 brew upgrade --cask gz4zzxc/cask/quick-outline
 ```
 
-也可以省略整库信任，直接用上述完全限定名安装，仅信任该 cask。系统要求以各 [cask 定义](Casks/)的 `depends_on` 为准，架构支持见下表。
+如需信任整个 tap，可运行 `brew tap gz4zzxc/cask` 和 `brew trust gz4zzxc/cask`，详见 [Homebrew Tap Trust](https://docs.brew.sh/Tap-Trust)。系统要求以各 [cask 定义](Casks/)的 `depends_on` 为准，架构支持见下表。
 
 ## 包含的应用
 
