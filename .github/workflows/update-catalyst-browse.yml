@@ -77,7 +77,11 @@ jobs:
           echo "Expected URL token: $URL_TOKEN"
 
           MOUNTPOINT=$(mktemp -d /tmp/catalyst-browse-mnt-XXXX)
-          cleanup() { hdiutil detach "$MOUNTPOINT" -quiet || true; }
+          EXPAND_DIR=$(mktemp -d /tmp/catalyst-browse-exp-XXXX)
+          cleanup() {
+            hdiutil detach "$MOUNTPOINT" -quiet || true
+            rm -rf "$MOUNTPOINT" "$EXPAND_DIR"
+          }
           trap cleanup EXIT
 
           hdiutil attach /tmp/cask-downloads/catalyst-browse.dmg -nobrowse -mountpoint "$MOUNTPOINT" -quiet
@@ -88,14 +92,41 @@ jobs:
             exit 1
           fi
 
-          ACTUAL_VERSION=$(basename "$PKG_PATH" | sed -E 's/^Catalyst Browse ([0-9]+(\.[0-9]+)*)\.pkg$/\1/')
-
-          if [[ -z "${ACTUAL_VERSION:-}" || "$ACTUAL_VERSION" == "$(basename "$PKG_PATH")" ]]; then
-            echo "::error::Failed to extract version from PKG filename: $(basename "$PKG_PATH")"
+          PKG_BASENAME=$(basename "$PKG_PATH")
+          PKG_FILENAME_VERSION=$(printf "%s" "$PKG_BASENAME" | sed -nE 's/^Catalyst Browse ([0-9]+\.[0-9]+)\.pkg$/\1/p')
+          if [[ -z "${PKG_FILENAME_VERSION:-}" ]]; then
+            echo "::error::Unexpected PKG filename format: $PKG_BASENAME"
             exit 1
           fi
 
-          echo "Actual version in PKG: $ACTUAL_VERSION"
+          pkgutil --expand "$PKG_PATH" "$EXPAND_DIR/pkg"
+
+          ACTUAL_VERSION=$(EXPAND_PKG_DIR="$EXPAND_DIR/pkg" ruby -rrexml/document -e '
+            root = ENV.fetch("EXPAND_PKG_DIR")
+            versions = Dir.glob(File.join(root, "**", "PackageInfo")).flat_map do |info_path|
+              doc = REXML::Document.new(File.read(info_path))
+              doc.elements.to_a("//bundle").map do |el|
+                bid = el.attributes["CFBundleIdentifier"] || el.attributes["id"]
+                el.attributes["CFBundleShortVersionString"] if bid == "com.sony.SonyCreativeSoftware.Browse"
+              end
+            end.compact.uniq
+            abort "Expected exactly 1 CFBundleShortVersionString in PackageInfo, got #{versions.inspect}" unless versions.size == 1
+            puts versions.first
+          ')
+
+          if [[ -z "${ACTUAL_VERSION:-}" || ! "$ACTUAL_VERSION" =~ ^[0-9]+(\.[0-9]+)+$ ]]; then
+            echo "::error::Invalid Catalyst Browse version from PackageInfo: ${ACTUAL_VERSION:-<empty>}"
+            exit 1
+          fi
+
+          EXPECTED_MAJOR_MINOR=$(printf "%s" "$ACTUAL_VERSION" | awk -F. '{print $1 "." $2}')
+          if [[ "$PKG_BASENAME" != "Catalyst Browse ${EXPECTED_MAJOR_MINOR}.pkg" ]]; then
+            echo "::error::PKG filename ($PKG_BASENAME) does not match PackageInfo major.minor ($EXPECTED_MAJOR_MINOR from $ACTUAL_VERSION)"
+            exit 1
+          fi
+
+          echo "PKG filename: $PKG_BASENAME"
+          echo "Actual version in PackageInfo: $ACTUAL_VERSION"
 
           NEW_VERSION="$ACTUAL_VERSION,$URL_TOKEN"
           echo "Latest version: $NEW_VERSION"
