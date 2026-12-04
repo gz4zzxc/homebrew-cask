@@ -1,5 +1,5 @@
 cask "catalyst-browse" do
-  version "2026.1,fR3a8940b9"
+  version "2026.1.1,fR3a8940b9"
   sha256 "42933c9bf018c6ae22da008dc63be7445624ee6709661ba9f9b355632d83534a"
 
   url "https://di.update.sony.net/NEX/#{version.csv.second}/Catalyst_Browse.dmg?version=#{version.csv.first}"
@@ -15,7 +15,7 @@ cask "catalyst-browse" do
   auto_updates true
   depends_on macos: :monterey
 
-  pkg "Catalyst Browse #{version.csv.first}.pkg"
+  pkg "Catalyst Browse #{version.csv.first.major_minor}.pkg"
 
   uninstall pkgutil: "com.sony.SonyCreativeSoftware.Browse"
 
