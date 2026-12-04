@@ -1,8 +1,8 @@
 cask "eudic" do
-  version "26.9.1,1231"
-  sha256 "8f4621edb79f75e6d33904a1290392606bf4bebe936fa9b288fad41db4836f69"
+  version "26.9.1"
+  sha256 :no_check
 
-  url "https://static.eudic.net/pkg/eudicmac.dmg?v=#{version.csv.second}"
+  url "https://static.eudic.net/pkg/eudicmac.dmg"
   name "Eudic"
   name "欧路词典"
   desc "Dictionary and translation application"
@@ -10,7 +10,7 @@ cask "eudic" do
 
   livecheck do
     url "https://static.eudic.net/pkg/eudic_mac.xml"
-    strategy :sparkle
+    strategy :sparkle, &:short_version
   end
 
   auto_updates true

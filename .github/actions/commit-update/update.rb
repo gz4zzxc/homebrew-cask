@@ -9,15 +9,18 @@ version = ENV.fetch("NEW_VERSION")
 path = "Casks/#{token}.rb"
 cask = replace_once(File.read(path), /^  version "[^"]+"$/) { %(  version "#{version}") }
 
-if ENV.fetch("NEW_SHA256").empty?
+new_sha256 = ENV.fetch("NEW_SHA256")
+if new_sha256.empty?
   cask = replace_once(cask, /^(  sha256 arm: +)"[0-9a-f]{64}",$/) do |match|
     %(#{match[1]}"#{ENV.fetch("NEW_SHA256_ARM")}",)
   end
   cask = replace_once(cask, /^( +intel: +)"[0-9a-f]{64}"$/) do |match|
     %(#{match[1]}"#{ENV.fetch("NEW_SHA256_INTEL")}")
   end
+elsif new_sha256 == "no_check"
+  abort "Expected exactly one `sha256 :no_check` in #{path}" unless cask.scan(/^  sha256 :no_check$/).size == 1
 else
-  cask = replace_once(cask, /^  sha256 "[0-9a-f]{64}"$/) { %(  sha256 "#{ENV.fetch("NEW_SHA256")}") }
+  cask = replace_once(cask, /^  sha256 "[0-9a-f]{64}"$/) { %(  sha256 "#{new_sha256}") }
 end
 
 display = ENV.fetch("DISPLAY_VERSION")

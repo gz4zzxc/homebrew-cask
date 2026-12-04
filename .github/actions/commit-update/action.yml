@@ -11,7 +11,7 @@ inputs:
     description: 'Old version string'
     required: true
   new_sha256:
-    description: 'New SHA256 checksum (for single arch or universal)'
+    description: 'New SHA256 checksum (for single arch or universal), or "no_check" for unversioned casks'
     required: false
   new_sha256_intel:
     description: 'New Intel SHA256 checksum'
@@ -111,7 +111,7 @@ runs:
           exit 1
         fi
 
-        if [[ -n "$NEW_SHA256" && ! "$NEW_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+        if [[ -n "$NEW_SHA256" && "$NEW_SHA256" != "no_check" && ! "$NEW_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
           echo "::error::Invalid new_sha256 format: $NEW_SHA256"
           exit 1
         fi
@@ -182,6 +182,7 @@ runs:
         NEW_VERSION: ${{ inputs.new_version }}
         OLD_VERSION: ${{ inputs.old_version }}
         NEW_VERSION_DISPLAY: ${{ inputs.new_version_display }}
+        NEW_SHA256: ${{ inputs.new_sha256 }}
         NEW_SHA256_INTEL: ${{ inputs.new_sha256_intel }}
         NEW_SHA256_ARM: ${{ inputs.new_sha256_arm }}
         DOWNLOAD_URL: ${{ inputs.download_url }}
@@ -204,7 +205,9 @@ runs:
 
         # Determine SHA256 commit message
         SHA256_MSG="- Updated SHA256 checksum"
-        if [[ -n "$NEW_SHA256_INTEL" && -n "$NEW_SHA256_ARM" ]]; then
+        if [[ "$NEW_SHA256" == "no_check" ]]; then
+          SHA256_MSG="- Kept sha256 :no_check (unversioned upstream URL)"
+        elif [[ -n "$NEW_SHA256_INTEL" && -n "$NEW_SHA256_ARM" ]]; then
           SHA256_MSG="- Updated SHA256 checksum (arm64/intel)"
         elif [[ -n "$NEW_SHA256_INTEL" ]]; then
           SHA256_MSG="- Updated SHA256 checksum (intel)"

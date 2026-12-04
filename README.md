@@ -35,7 +35,7 @@ brew upgrade --cask --greedy-auto-updates gz4zzxc/cask/longbridge-desktop
 
 ### 欧路词典下载说明
 
-本 tap 保留欧路词典以跟进[欧路更新源](https://static.eudic.net/pkg/eudic_mac.xml)。2026-11-11 实测[官方 cask](https://github.com/Homebrew/homebrew-cask/blob/HEAD/Casks/e/eudic.rb) 的下载地址返回 26.5.0，当时更新源已提供 26.9.1，详见 [#33](https://github.com/gz4zzxc/homebrew-cask/issues/33)。上游下载地址不固定版本，新版发布后、本仓库更新校验和之前，安装或升级可能暂时因校验失败而中断。
+本 tap 保留欧路词典以跟进[欧路更新源](https://static.eudic.net/pkg/eudic_mac.xml)。2026-12-04 复核[官方 cask](https://github.com/Homebrew/homebrew-cask/blob/HEAD/Casks/e/eudic.rb) 仍返回旧版（`26.5.0`），而更新源已提供 `26.9.1`，详见 [#33](https://github.com/gz4zzxc/homebrew-cask/issues/33)。请使用完全限定名 `gz4zzxc/cask/eudic` 安装或升级，避免被官方同名 cask 遮蔽；因上游下载地址不固定版本（原地覆盖更新），本 cask 使用 `sha256 :no_check`（依赖 HTTPS 传输与 Apple 签名 / Gatekeeper 校验），以避免发版后的校验失配。
 
 ### 已移至官方仓库
 

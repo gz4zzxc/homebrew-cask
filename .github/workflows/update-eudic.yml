@@ -35,20 +35,19 @@ jobs:
 
           feed=$(curl -fsSL "$FEED_URL")
           SHORT=$(printf "%s" "$feed" | sed -nE 's/.*sparkle:shortVersionString="([^"]+)".*/\1/p' | head -n1)
-          BUILD=$(printf "%s" "$feed" | sed -nE 's/.*sparkle:version="([^"]+)".*/\1/p' | head -n1)
 
-          if [[ -z "${SHORT:-}" || -z "${BUILD:-}" ]]; then
+          if [[ -z "${SHORT:-}" ]]; then
             echo "::error::Failed to parse Eudic version."
             exit 1
           fi
 
-          if [[ ! "$SHORT" =~ ^[0-9]+(\.[0-9]+)+$ || ! "$BUILD" =~ ^[0-9A-Za-z._-]+$ ]]; then
-            echo "::error::Invalid Eudic version format (Short: $SHORT, Build: $BUILD)."
+          if [[ ! "$SHORT" =~ ^[0-9]+(\.[0-9]+)+$ ]]; then
+            echo "::error::Invalid Eudic version format (Short: $SHORT)."
             exit 1
           fi
 
-          NEW_VERSION="$SHORT,$BUILD"
-          echo "Latest version: $NEW_VERSION (Short: $SHORT, Build: $BUILD)"
+          NEW_VERSION="$SHORT"
+          echo "Latest version: $NEW_VERSION"
 
           if [[ "$NEW_VERSION" == "$CURRENT_VERSION" ]]; then
             echo "::notice::Already at latest version: $CURRENT_VERSION"
@@ -59,7 +58,7 @@ jobs:
           echo "::notice::New version available: $NEW_VERSION"
           echo "::endgroup::"
 
-          URL="https://static.eudic.net/pkg/eudicmac.dmg?v=${BUILD}"
+          URL="https://static.eudic.net/pkg/eudicmac.dmg"
 
           {
             echo "new_version=$NEW_VERSION"
@@ -85,7 +84,7 @@ jobs:
           cask_name: eudic
           new_version: ${{ steps.check.outputs.new_version }}
           old_version: ${{ steps.check.outputs.old_version }}
-          new_sha256: ${{ steps.download.outputs.sha256 }}
+          new_sha256: no_check
           new_version_display: ${{ steps.check.outputs.new_version_display }}
           download_url: "https://static.eudic.net/pkg/eudic_mac.xml"
 
