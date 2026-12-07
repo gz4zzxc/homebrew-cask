@@ -22,6 +22,15 @@ brew audit --cask --strict gz4zzxc/cask/<token>
 
 Add the tap and trust the target cask with `brew trust --cask gz4zzxc/cask/<token>` first; see [README.md](README.md#使用). Use `brew livecheck --cask gz4zzxc/cask/<token>` when changing version detection. Verify installation, launch, uninstall, and `zap` paths when the change affects those behaviors. Documentation-only changes need no cask checks.
 
+Run the offline unit tests covering update actions, workflow parsers, and Cask/README consistency:
+
+```bash
+ruby test/run.rb
+```
+
+- When fixing a bug in `.github/actions/`, `.github/scripts/`, or `update-*.yml` parsers, add a minimal regression test under `test/`.
+- When removing a cask, also remove its update workflow, parser script, and corresponding tests.
+
 ## Commits and PRs
 
 - One cask per PR. Link the upstream release, explain checksum verification, and include validation results.

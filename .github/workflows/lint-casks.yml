@@ -6,11 +6,21 @@ on:
       - main
     paths:
       - "Casks/**"
+      - "README.md"
+      - "test/**"
+      - ".github/actions/**"
+      - ".github/scripts/**"
       - ".github/workflows/lint-casks.yml"
+      - ".github/workflows/update-*.yml"
   pull_request:
     paths:
       - "Casks/**"
+      - "README.md"
+      - "test/**"
+      - ".github/actions/**"
+      - ".github/scripts/**"
       - ".github/workflows/lint-casks.yml"
+      - ".github/workflows/update-*.yml"
   workflow_dispatch: {}
 
 permissions:
@@ -21,7 +31,64 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      run_cask_lint: ${{ steps.scope.outputs.run_cask_lint }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Ensure Ruby test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! ruby -rminitest/autorun -rrexml/document -e '' 2>/dev/null; then
+            gem install --no-document minitest rexml
+          fi
+
+      - name: Run offline unit tests
+        shell: bash
+        run: ruby test/run.rb
+
+      - name: Determine cask lint scope
+        id: scope
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+
+          run_cask_lint=false
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            run_cask_lint=true
+          elif [[ "$EVENT_NAME" == "push" && "$ACTOR" == "github-actions[bot]" ]]; then
+            # commit-update already runs validate_cask_brew.sh before pushing to main.
+            run_cask_lint=false
+          else
+            base_sha="$BEFORE_SHA"
+            if [[ "$EVENT_NAME" == "pull_request" ]]; then
+              base_sha="$PR_BASE_SHA"
+            fi
+
+            if [[ -z "$base_sha" || "$base_sha" =~ ^0+$ ]] || ! git cat-file -e "${base_sha}^{commit}" 2>/dev/null; then
+              run_cask_lint=true
+            elif [[ -n "$(git diff --name-only "$base_sha" HEAD -- 'Casks/**' .github/workflows/lint-casks.yml .github/scripts/validate_cask_brew.sh)" ]]; then
+              run_cask_lint=true
+            fi
+          fi
+
+          echo "run_cask_lint=${run_cask_lint}" >> "$GITHUB_OUTPUT"
+
   lint:
+    needs: unit-tests
+    if: needs.unit-tests.outputs.run_cask_lint == 'true'
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
@@ -47,7 +114,7 @@ jobs:
             BASE_SHA="${PR_BASE_SHA:-}"
             if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
               check_all=true
-            elif [[ -n "$(git diff --name-only "$BASE_SHA" HEAD -- .github/workflows/lint-casks.yml)" ]]; then
+            elif [[ -n "$(git diff --name-only "$BASE_SHA" HEAD -- .github/workflows/lint-casks.yml .github/scripts/validate_cask_brew.sh)" ]]; then
               check_all=true
             fi
           else
@@ -103,25 +170,24 @@ jobs:
             exit 1
           fi
 
+          bash .github/scripts/validate_cask_brew.sh "${CASKS[@]}"
+
+      - name: Check livecheck (PR advisory)
+        if: steps.targets.outputs.has_targets == 'true' && github.event_name == 'pull_request'
+        continue-on-error: true
+        shell: bash
+        env:
+          TARGET_CASKS: ${{ steps.targets.outputs.casks }}
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          set -euo pipefail
+
+          read -ra CASKS <<< "$TARGET_CASKS"
           repo_name="${GITHUB_REPOSITORY#*/}"
           TAP_NAME="${GITHUB_REPOSITORY%/*}/${repo_name#homebrew-}"
           declare -a QUALIFIED_CASKS=()
           for cask in "${CASKS[@]}"; do
-            if [[ ! "$cask" =~ ^[a-z0-9-]+$ ]]; then
-              echo "::error::Invalid cask token: $cask"
-              exit 1
-            fi
-            ruby -c "Casks/${cask}.rb"
             QUALIFIED_CASKS+=("${TAP_NAME}/${cask}")
           done
 
-          TAP_DIR="$(brew --repository)/Library/Taps/${GITHUB_REPOSITORY}"
-          if [[ -d "$TAP_DIR" && ! -L "$TAP_DIR" ]]; then
-            rm -rf "$TAP_DIR"
-          fi
-          mkdir -p "$(dirname "$TAP_DIR")"
-          ln -sf "$(pwd)" "$TAP_DIR"
-
-          brew trust --cask "${QUALIFIED_CASKS[@]}"
-          brew style "${QUALIFIED_CASKS[@]}"
-          brew audit --cask --strict "${QUALIFIED_CASKS[@]}"
+          brew livecheck --cask "${QUALIFIED_CASKS[@]}"
