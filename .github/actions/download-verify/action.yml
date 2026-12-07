@@ -44,25 +44,7 @@ runs:
       run: |
         set -euo pipefail
 
-        if [[ ! "$URL" =~ ^https://[^[:space:]]+$ ]]; then
-          echo "::error::Invalid download URL: $URL"
-          exit 1
-        fi
-
-        if [[ -z "$OUTPUT_PATH" ]]; then
-          echo "::error::output_path is required but empty"
-          exit 1
-        fi
-
-        if [[ ! "$MIN_SIZE" =~ ^[0-9]+$ ]]; then
-          echo "::error::Invalid min_size: $MIN_SIZE"
-          exit 1
-        fi
-
-        if [[ -n "$EXPECTED_SHA256" && ! "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
-          echo "::error::Invalid expected_sha256 format: $EXPECTED_SHA256"
-          exit 1
-        fi
+        bash "$GITHUB_ACTION_PATH/validate_inputs.sh"
 
         echo "::group::Downloading file"
         echo "Downloading from: $URL"
@@ -77,31 +59,6 @@ runs:
         fi
 
         curl "${curl_args[@]}" "$URL" -o "$OUTPUT_PATH"
-
-        if [[ ! -f "$OUTPUT_PATH" ]]; then
-          echo "::error::Download failed - file not found: $OUTPUT_PATH"
-          exit 1
-        fi
-
-        FILE_SIZE=$(stat -f%z "$OUTPUT_PATH" 2>/dev/null || stat -c%s "$OUTPUT_PATH" 2>/dev/null || echo "0")
-        if [[ "$FILE_SIZE" -lt "$MIN_SIZE" ]]; then
-          echo "::error::Downloaded file is too small (${FILE_SIZE} bytes, expected >= ${MIN_SIZE})"
-          exit 1
-        fi
-
-        echo "::notice::File downloaded successfully - ${FILE_SIZE} bytes"
         echo "::endgroup::"
 
-        SHA=$(shasum -a 256 "$OUTPUT_PATH" | awk '{print $1}')
-        if [[ ! "$SHA" =~ ^[0-9a-f]{64}$ ]]; then
-          echo "::error::Failed to compute valid SHA256 checksum: $SHA"
-          exit 1
-        fi
-
-        if [[ -n "$EXPECTED_SHA256" && "$SHA" != "$EXPECTED_SHA256" ]]; then
-          echo "::error::SHA256 mismatch (downloaded $SHA, expected $EXPECTED_SHA256)"
-          exit 1
-        fi
-
-        echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
-        echo "file_size=$FILE_SIZE" >> "$GITHUB_OUTPUT"
+        bash "$GITHUB_ACTION_PATH/verify_file.sh"
