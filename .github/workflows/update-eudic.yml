@@ -5,21 +5,25 @@ on:
     - cron: "24 23 */3 * *" # 每月 1、4、7...号检查一次
   workflow_dispatch: {}
 
-permissions:
-  contents: write
-
-concurrency:
-  group: cask-update
-  queue: max
-  cancel-in-progress: false
+permissions: {}
 
 jobs:
-  update:
+  check:
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      update_needed: ${{ steps.check.outputs.update_needed }}
+      new_version: ${{ steps.check.outputs.new_version }}
+      new_version_display: ${{ steps.check.outputs.new_version_display }}
+      old_version: ${{ steps.check.outputs.old_version }}
+      download_url: ${{ steps.check.outputs.download_url }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Check new version
         id: check
@@ -37,24 +41,46 @@ jobs:
           printf "%s" "$feed" | CURRENT_VERSION="$CURRENT_VERSION" bash .github/scripts/parsers/parse_eudic.sh
           echo "::endgroup::"
 
+      - name: Final status report
+        if: always() && (failure() || steps.check.outputs.update_needed != 'true')
+        uses: ./.github/actions/final-report
+        with:
+          job_status: ${{ job.status }}
+          update_needed: ${{ steps.check.outputs.update_needed || 'false' }}
+          old_version: ${{ steps.check.outputs.old_version }}
+          new_version: ${{ steps.check.outputs.new_version }}
+          workflow_name: "Update Eudic Cask"
+
+  update:
+    needs: check
+    if: needs.check.outputs.update_needed == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    concurrency:
+      group: cask-update
+      queue: max
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+
       - name: Download and verify
         id: download
-        if: steps.check.outputs.update_needed == 'true'
         uses: ./.github/actions/download-verify
         with:
-          url: ${{ steps.check.outputs.download_url }}
+          url: ${{ needs.check.outputs.download_url }}
           output_path: /tmp/cask-downloads/eudic.dmg
           min_size: "10000000"
 
       - name: Commit and push
-        if: steps.check.outputs.update_needed == 'true'
         uses: ./.github/actions/commit-update
         with:
           cask_name: eudic
-          new_version: ${{ steps.check.outputs.new_version }}
-          old_version: ${{ steps.check.outputs.old_version }}
+          new_version: ${{ needs.check.outputs.new_version }}
+          old_version: ${{ needs.check.outputs.old_version }}
           new_sha256: no_check
-          new_version_display: ${{ steps.check.outputs.new_version_display }}
+          new_version_display: ${{ needs.check.outputs.new_version_display }}
           download_url: "https://static.eudic.net/pkg/eudic_mac.xml"
 
       # 最终状态报告
@@ -63,7 +89,7 @@ jobs:
         uses: ./.github/actions/final-report
         with:
           job_status: ${{ job.status }}
-          update_needed: ${{ steps.check.outputs.update_needed }}
-          old_version: ${{ steps.check.outputs.old_version }}
-          new_version: ${{ steps.check.outputs.new_version }}
+          update_needed: ${{ needs.check.outputs.update_needed }}
+          old_version: ${{ needs.check.outputs.old_version }}
+          new_version: ${{ needs.check.outputs.new_version }}
           workflow_name: "Update Eudic Cask"

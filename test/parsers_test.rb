@@ -242,6 +242,35 @@ class ParsersTest < Minitest::Test
       assert_equal "https://di.update.sony.net/NEX/fR3a8940b9/Catalyst_Browse.dmg", outputs["url"]
       assert_equal "fR3a8940b9", outputs["url_token"]
       assert_equal "2026.1.0,oldtoken", outputs["old_version"]
+      assert_equal "true", outputs["download_needed"]
+    end
+
+    # Short-circuits when URL token is unchanged
+    with_github_output do |output_path, _dir|
+      _out, err, status = run_cmd(
+        ["bash", File.join(PARSERS_DIR, "parse_catalyst_browse_redirect.sh")],
+        env: { "CURRENT_VERSION" => "2026.1.1,fR3a8940b9", "GITHUB_OUTPUT" => output_path },
+        stdin: headers
+      )
+      assert status.success?, "Expected success, got stderr: #{err}"
+      outputs = parse_github_output(output_path)
+      assert_equal "fR3a8940b9", outputs["url_token"]
+      assert_equal "false", outputs["download_needed"]
+    end
+
+    # Proceeds when FORCE_CHECK=true even if URL token is unchanged
+    with_github_output do |output_path, _dir|
+      _out, err, status = run_cmd(
+        ["bash", File.join(PARSERS_DIR, "parse_catalyst_browse_redirect.sh")],
+        env: {
+          "CURRENT_VERSION" => "2026.1.1,fR3a8940b9",
+          "FORCE_CHECK" => "true",
+          "GITHUB_OUTPUT" => output_path
+        },
+        stdin: headers
+      )
+      assert status.success?, "Expected success, got stderr: #{err}"
+      assert_equal "true", parse_github_output(output_path)["download_needed"]
     end
 
     # Rejects unexpected redirect URL path

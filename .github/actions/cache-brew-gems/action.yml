@@ -1,0 +1,53 @@
+name: 'Cache Homebrew Bundler RubyGems'
+description: 'Caches Homebrew Bundler RubyGems used by brew style, brew audit, and brew livecheck'
+
+runs:
+  using: "composite"
+  steps:
+    - name: Compute Homebrew RubyGems cache metadata
+      id: meta
+      shell: bash
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: "1"
+        HOMEBREW_NO_ANALYTICS: "1"
+        HOMEBREW_NO_ENV_HINTS: "1"
+      run: |
+        set -euo pipefail
+
+        brew_repo="$(brew --repository)"
+        gems_path="${brew_repo}/Library/Homebrew/vendor/bundle/ruby"
+
+        if command -v sw_vers >/dev/null 2>&1; then
+          os_ver="$(sw_vers -productVersion | cut -d. -f1)"
+        else
+          os_ver="$(uname -s)"
+        fi
+
+        hash_input="${os_ver}"
+        if [[ -f "${brew_repo}/Library/Homebrew/vendor/portable-ruby-version" ]]; then
+          hash_input+=$'\n'"$(cat "${brew_repo}/Library/Homebrew/vendor/portable-ruby-version")"
+        fi
+        if [[ -f "${brew_repo}/Library/Homebrew/Gemfile.lock" ]]; then
+          hash_input+=$'\n'"$(cat "${brew_repo}/Library/Homebrew/Gemfile.lock")"
+        fi
+
+        if command -v shasum >/dev/null 2>&1; then
+          gems_hash="$(printf '%s' "$hash_input" | shasum -a 256 | awk '{print $1}')"
+        elif command -v sha256sum >/dev/null 2>&1; then
+          gems_hash="$(printf '%s' "$hash_input" | sha256sum | awk '{print $1}')"
+        else
+          echo "::error::Neither shasum nor sha256sum is available"
+          exit 1
+        fi
+
+        {
+          echo "gems_path=${gems_path}"
+          echo "gems_hash=${gems_hash}"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Cache Homebrew Bundler RubyGems
+      uses: actions/cache@v6
+      with:
+        path: ${{ steps.meta.outputs.gems_path }}
+        key: ${{ runner.os }}-${{ runner.arch }}-brew-gems-${{ steps.meta.outputs.gems_hash }}
+        restore-keys: ${{ runner.os }}-${{ runner.arch }}-brew-gems-

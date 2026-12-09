@@ -1,3 +1,4 @@
+require "yaml"
 require_relative "test_helper"
 
 class RepoConsistencyTest < Minitest::Test
@@ -74,6 +75,30 @@ class RepoConsistencyTest < Minitest::Test
     sh_files.each do |path|
       _out, err, status = run_cmd(["bash", "-n", path])
       assert status.success?, "Bash syntax error in #{path}: #{err}"
+    end
+  end
+
+  def test_workflows_and_actions_are_valid_yaml_with_hybrid_update_jobs
+    yaml_files = Dir.glob(File.join(REPO_ROOT, ".github/workflows/*.yml")) +
+                 Dir.glob(File.join(REPO_ROOT, ".github/actions/*/action.yml"))
+    refute_empty yaml_files
+
+    yaml_files.sort.each do |path|
+      data = YAML.safe_load(File.read(path))
+      assert_kind_of Hash, data, "Expected YAML mapping in #{path}"
+    end
+
+    Dir.glob(File.join(REPO_ROOT, ".github/workflows/update-*.yml")).sort.each do |path|
+      workflow = YAML.safe_load(File.read(path))
+      jobs = workflow.fetch("jobs")
+      check_job = jobs.fetch("check")
+      update_job = jobs.fetch("update")
+
+      assert_equal "ubuntu-latest", check_job["runs-on"], "#{path} check job must run on ubuntu-latest"
+      assert_equal "macos-latest", update_job["runs-on"], "#{path} update job must run on macos-latest"
+      assert_equal "check", update_job["needs"], "#{path} update job must depend on check"
+      assert_kind_of Hash, update_job["concurrency"], "#{path} update job must define concurrency"
+      assert_nil workflow["concurrency"], "#{path} must not define top-level concurrency"
     end
   end
 end
