@@ -3,27 +3,38 @@ name: Update Catalyst Browse Cask
 on:
   schedule:
     - cron: "48 23 * * 1" # 每周一检查一次
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      force_check:
+        description: "Force DMG download and PKG inspection even when URL token is unchanged"
+        required: false
+        type: boolean
+        default: false
 
-permissions:
-  contents: write
-
-concurrency:
-  group: cask-update
-  queue: max
-  cancel-in-progress: false
+permissions: {}
 
 jobs:
-  update:
+  check:
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      download_needed: ${{ steps.resolve.outputs.download_needed }}
+      url: ${{ steps.resolve.outputs.url }}
+      url_token: ${{ steps.resolve.outputs.url_token }}
+      old_version: ${{ steps.resolve.outputs.old_version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Resolve download URL
         id: resolve
         shell: bash
+        env:
+          FORCE_CHECK: ${{ inputs.force_check }}
         run: |
           set -euo pipefail
           DOWNLOAD_ENTRY_URL="https://support.d-imaging.sony.co.jp/disoft_DL/CatalystBrowse_DL/mac?fm=en"
@@ -33,14 +44,37 @@ jobs:
           echo "Current version: $CURRENT_VERSION"
 
           headers=$(curl -fsSLI "$DOWNLOAD_ENTRY_URL")
-          printf "%s" "$headers" | CURRENT_VERSION="$CURRENT_VERSION" bash .github/scripts/parsers/parse_catalyst_browse_redirect.sh
+          printf "%s" "$headers" | CURRENT_VERSION="$CURRENT_VERSION" FORCE_CHECK="${FORCE_CHECK:-false}" bash .github/scripts/parsers/parse_catalyst_browse_redirect.sh
           echo "::endgroup::"
+
+      - name: Final status report
+        if: always() && (failure() || steps.resolve.outputs.download_needed != 'true')
+        uses: ./.github/actions/final-report
+        with:
+          job_status: ${{ job.status }}
+          update_needed: "false"
+          old_version: ${{ steps.resolve.outputs.old_version }}
+          workflow_name: "Update Catalyst Browse Cask"
+
+  update:
+    needs: check
+    if: needs.check.outputs.download_needed == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    concurrency:
+      group: cask-update
+      queue: max
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
 
       - name: Download and verify
         id: download
         uses: ./.github/actions/download-verify
         with:
-          url: ${{ steps.resolve.outputs.url }}
+          url: ${{ needs.check.outputs.url }}
           output_path: /tmp/cask-downloads/catalyst-browse.dmg
           min_size: "10000000"
           user_agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
@@ -50,8 +84,8 @@ jobs:
         id: check
         shell: bash
         env:
-          URL_TOKEN: ${{ steps.resolve.outputs.url_token }}
-          OLD_VERSION: ${{ steps.resolve.outputs.old_version }}
+          URL_TOKEN: ${{ needs.check.outputs.url_token }}
+          OLD_VERSION: ${{ needs.check.outputs.old_version }}
         run: |
           set -euo pipefail
 
@@ -97,7 +131,7 @@ jobs:
         uses: ./.github/actions/final-report
         with:
           job_status: ${{ job.status }}
-          update_needed: ${{ steps.check.outputs.update_needed }}
-          old_version: ${{ steps.check.outputs.old_version }}
+          update_needed: ${{ steps.check.outputs.update_needed || 'false' }}
+          old_version: ${{ steps.check.outputs.old_version || needs.check.outputs.old_version }}
           new_version: ${{ steps.check.outputs.new_version }}
           workflow_name: "Update Catalyst Browse Cask"

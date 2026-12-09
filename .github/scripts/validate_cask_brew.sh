@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+export HOMEBREW_NO_AUTO_UPDATE=1
+export HOMEBREW_NO_ANALYTICS=1
+export HOMEBREW_NO_ENV_HINTS=1
+
 if [[ "$#" -eq 0 ]]; then
   echo "::error::At least one cask token must be provided"
   exit 1
@@ -33,4 +37,4 @@ ln -sf "$(pwd)" "$TAP_DIR"
 
 brew trust --cask "${QUALIFIED_CASKS[@]}"
 brew style "${QUALIFIED_CASKS[@]}"
-brew audit --cask --strict "${QUALIFIED_CASKS[@]}"
+brew audit --cask --strict --skip-style --arch=all "${QUALIFIED_CASKS[@]}"

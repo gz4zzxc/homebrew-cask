@@ -57,6 +57,9 @@ runs:
         ruby "$GITHUB_ACTION_PATH/update.rb"
         ruby -c "Casks/$CASK_NAME.rb"
 
+    - name: Cache Homebrew Bundler RubyGems
+      uses: ./.github/actions/cache-brew-gems
+
     - name: Validate with brew
       shell: bash
       env:
