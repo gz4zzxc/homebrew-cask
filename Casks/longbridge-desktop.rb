@@ -1,9 +1,9 @@
 cask "longbridge-desktop" do
   arch arm: "aarch64", intel: "x86_64"
 
-  version "1.3.1,g144cc32"
-  sha256 arm:   "099dafe57f2bb4788f9599beaeac399e2457208333ab6a95f55d770ab74d7d90",
-         intel: "281b0f6a454c5db97cf4349270b2e20bbccb57bebd24cbd92220c32cb454443c"
+  version "1.3.2,g0f826e1"
+  sha256 arm:   "22dad10ec94e984f1b7d7b1dcfa2adbe3a5bc7adb06d7313c07c205f7ab1d330",
+         intel: "ddf1525485428f4e33596ea250461918de3c3211fc38e64c874b92b75403153e"
 
   url "https://assets.lbkrs.com/github/release/longbridge-desktop/stable/longbridge-v#{version.csv.first}-#{version.csv.second}-macos-#{arch}.dmg"
   name "Longbridge"
