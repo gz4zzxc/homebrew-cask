@@ -1,5 +1,5 @@
 cask "eudic" do
-  version "26.9.1"
+  version "26.12.0"
   sha256 :no_check
 
   url "https://static.eudic.net/pkg/eudicmac.dmg"
