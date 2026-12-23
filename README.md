@@ -18,7 +18,7 @@ brew upgrade --cask gz4zzxc/cask/quick-outline
 | 应用名称 | Cask 名称 | 当前版本 | 架构支持 | 官网/项目 |
 | --- | --- | --- | --- | --- |
 | 长桥 Pro 新版 | `longbridge-desktop` | 1.3.2 | ARM64 + Intel | [官网](https://longbridge.com/desktop/) |
-| 欧路词典 | `eudic` | 26.12.0 | Universal | [官网](https://www.eudic.net/) |
+| 欧路词典 | `eudic` | 26.12.1 | Universal | [官网](https://www.eudic.net/) |
 | Adobe Downloader | `adobe-downloader` | 3.2.0 | Universal | [GitHub](https://github.com/X1a0He/Adobe-Downloader) |
 | Sony Catalyst Browse | `catalyst-browse` | 2026.1.1 | Universal | [官网](https://www.sony.net/catalyst) |
 | QuickOutline | `quick-outline` | 2.3.0 | ARM64 | [GitHub](https://github.com/ririv/QuickOutline) |
