@@ -11,10 +11,15 @@ class RepoConsistencyTest < Minitest::Test
   def readme_versions
     rows = {}
     File.readlines(File.join(REPO_ROOT, "README.md")).each do |line|
-      match = line.match(/^\|[^|\n]+\|\s*`([a-z0-9-]+)`\s*\|\s*([^|\n ]+)\s*\|/)
-      next unless match
+      cells = line.chomp.split("|", -1).map { |cell| cell.gsub(/\A[ \t]+|[ \t]+\z/, "") }
+      token = cells[2].to_s[/\A`([a-z0-9-]+)`\z/, 1]
+      next unless cells.first == "" && token
 
-      rows[match[1]] = match[2]
+      refute rows.key?(token), "Duplicate README row for #{token}"
+      assert_equal 7, cells.size, "Expected five cells between outer pipes for #{token}"
+      assert_empty cells.last, "Unexpected text after README row for #{token}"
+      refute_includes cells[1..5], "", "Expected nonempty README cells for #{token}"
+      rows[token] = cells[3]
     end
     rows
   end
@@ -30,8 +35,8 @@ class RepoConsistencyTest < Minitest::Test
       content = File.read(path)
       version_match = content.match(/^  version "([^"]+)"$/)
       assert version_match, "Expected version stanza in #{path}"
-      display_version = version_match[1].split(",").first
-      assert_equal display_version, readme[token], "README version mismatch for #{token}"
+      version = version_match[1]
+      assert_includes [version, version.partition(",").first], readme[token], "README version mismatch for #{token}"
     end
   end
 
