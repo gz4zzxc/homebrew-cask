@@ -167,6 +167,25 @@ class UpdateRbTest < Minitest::Test
     end
   end
 
+  def test_missing_readme_version_cell_does_not_overwrite_architecture
+    Dir.mktmpdir do |dir|
+      cask = %(cask "sample-app" do\n  version "1.0.0"\n  sha256 "#{OLD_SHA}"\nend\n)
+      readme = "| Sample | `sample-app` | Universal | [url](https://example.com) |\n"
+      setup_fixture(dir, token: "sample-app", cask_body: cask, readme_body: readme)
+
+      _out, err, status = run_update(dir, {
+        "CASK_NAME" => "sample-app",
+        "NEW_VERSION" => "1.1.0",
+        "NEW_SHA256" => NEW_SHA
+      })
+
+      refute status.success?
+      assert_includes err, "README.md version for sample-app"
+      assert_equal cask, File.read(File.join(dir, "Casks/sample-app.rb"))
+      assert_equal readme, File.read(File.join(dir, "README.md"))
+    end
+  end
+
   def test_aborts_when_readme_row_missing_or_duplicated
     [
       "| Other | `other-app` | 1.0.0 | Universal | [url](https://example.com) |\n",

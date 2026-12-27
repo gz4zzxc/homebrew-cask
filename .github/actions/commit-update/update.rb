@@ -7,7 +7,11 @@ end
 token = ENV.fetch("CASK_NAME")
 version = ENV.fetch("NEW_VERSION")
 path = "Casks/#{token}.rb"
-cask = replace_once(File.read(path), /^  version "[^"]+"$/) { %(  version "#{version}") }
+old_display = nil
+cask = replace_once(File.read(path), /^  version "([^"\n]+)"$/) do |match|
+  old_display = match[1].split(",", 2).first
+  %(  version "#{version}")
+end
 
 new_sha256 = ENV.fetch("NEW_SHA256")
 if new_sha256.empty?
@@ -25,8 +29,11 @@ end
 
 display = ENV.fetch("DISPLAY_VERSION")
 display = version if display.empty?
-row = /^(\|[^|\n]+\| *`#{Regexp.escape(token)}` *\| *)[^|\n ]+( *\|)/
-readme = replace_once(File.read("README.md"), row) { |m| "#{m[1]}#{display}#{m[2]}" }
+row = /^(\|[^|\n]+\| *`#{Regexp.escape(token)}` *\| *)([^|\n ]+)( *\|)/
+readme = replace_once(File.read("README.md"), row) do |match|
+  abort "README.md version for #{token} does not match #{path} (expected #{old_display})" unless match[2] == old_display
+  "#{match[1]}#{display}#{match[3]}"
+end
 
 File.write(path, cask)
 File.write("README.md", readme)
