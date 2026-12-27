@@ -10,6 +10,8 @@ class UpdateRbTest < Minitest::Test
   NEW_ARM_SHA = "d" * 64
   OLD_INTEL_SHA = "e" * 64
   NEW_INTEL_SHA = "f" * 64
+  SAMPLE_ROW = "| Sample | `sample-app` | 1.0.0 | Universal | [url](https://example.com) |\n"
+  SAMPLE_UPDATE = { "CASK_NAME" => "sample-app", "NEW_VERSION" => "1.1.0", "NEW_SHA256" => NEW_SHA }.freeze
 
   def setup_fixture(dir, token:, cask_body:, readme_body:)
     FileUtils.mkdir_p(File.join(dir, "Casks"))
@@ -167,47 +169,85 @@ class UpdateRbTest < Minitest::Test
     end
   end
 
-  def test_missing_readme_version_cell_does_not_overwrite_architecture
+  def with_sample(readme, version: "1.0.0")
     Dir.mktmpdir do |dir|
-      cask = %(cask "sample-app" do\n  version "1.0.0"\n  sha256 "#{OLD_SHA}"\nend\n)
-      readme = "| Sample | `sample-app` | Universal | [url](https://example.com) |\n"
+      cask = %(cask "sample-app" do\n  version "#{version}"\n  sha256 "#{OLD_SHA}"\nend\n)
       setup_fixture(dir, token: "sample-app", cask_body: cask, readme_body: readme)
+      yield dir, cask
+    end
+  end
 
-      _out, err, status = run_update(dir, {
-        "CASK_NAME" => "sample-app",
-        "NEW_VERSION" => "1.1.0",
-        "NEW_SHA256" => NEW_SHA
-      })
-
-      refute status.success?
-      assert_includes err, "README.md version for sample-app"
+  def assert_readme_rejected(readme, message, version: "1.0.0", update: SAMPLE_UPDATE)
+    with_sample(readme, version: version) do |dir, cask|
+      _out, err, status = run_update(dir, update)
+      refute status.success?, "Unexpectedly updated #{readme.inspect}"
+      assert_includes err, message
       assert_equal cask, File.read(File.join(dir, "Casks/sample-app.rb"))
       assert_equal readme, File.read(File.join(dir, "README.md"))
     end
   end
 
-  def test_aborts_when_readme_row_missing_or_duplicated
+  def test_preserves_horizontal_padding_and_other_rows
+    other = SAMPLE_ROW.sub("sample-app", "sample-app-pro")
     [
-      "| Other | `other-app` | 1.0.0 | Universal | [url](https://example.com) |\n",
-      "| S1 | `sample-app` | 1.0.0 | Universal | [u](https://a.com) |\n| S2 | `sample-app` | 1.0.0 | Universal | [u](https://b.com) |\n"
-    ].each do |readme_body|
-      Dir.mktmpdir do |dir|
-        setup_fixture(
-          dir,
-          token: "sample-app",
-          cask_body: %(cask "sample-app" do\n  version "1.0.0"\n  sha256 "#{OLD_SHA}"\nend\n),
-          readme_body: readme_body
-        )
-
-        _out, err, status = run_update(dir, {
-          "CASK_NAME" => "sample-app",
-          "NEW_VERSION" => "1.1.0",
-          "NEW_SHA256" => NEW_SHA
-        })
-
-        refute status.success?
-        assert_includes err, "Expected exactly one match"
+      SAMPLE_ROW.sub(" 1.0.0", "\t1.0.0"),
+      "| Sample 1.0.0 |\t `sample-app` \t| \t1.0.0\t  | Universal | [url](https://example.com) | \t\r\n"
+    ].each do |row|
+      with_sample(other + row) do |dir|
+        _out, err, status = run_update(dir, SAMPLE_UPDATE)
+        assert status.success?, err
+        assert_equal other + row.sub("\t1.0.0", "\t1.1.0"), File.read(File.join(dir, "README.md"))
       end
     end
+  end
+
+  def test_comma_version_fallback_can_be_read_on_the_next_update
+    with_sample(SAMPLE_ROW, version: "1.0.0,old") do |dir|
+      [["1.1.0,first", ""], ["1.1.0,second", ""], ["1.2.0,third", "1.2.0"]].each do |version, display|
+        _out, err, status = run_update(dir, SAMPLE_UPDATE.merge("NEW_VERSION" => version, "DISPLAY_VERSION" => display))
+        assert status.success?, err
+        expected = display.empty? ? version : display
+        assert_equal SAMPLE_ROW.sub("1.0.0", expected), File.read(File.join(dir, "README.md"))
+      end
+    end
+  end
+
+  def test_aborts_when_readme_version_is_stale
+    ["0.9.0", "1.0.0,wrong"].each do |stale|
+      assert_readme_rejected(SAMPLE_ROW.sub("1.0.0", stale), "README.md version for sample-app", version: "1.0.0,old")
+    end
+  end
+
+  def test_rejects_a_display_version_that_the_next_update_cannot_read
+    update = SAMPLE_UPDATE.merge("NEW_VERSION" => "1.1.0,new", "DISPLAY_VERSION" => "1.1.0,wrong")
+    assert_readme_rejected(SAMPLE_ROW, "DISPLAY_VERSION", update: update)
+  end
+
+  def test_missing_readme_version_cell_does_not_overwrite_architecture
+    assert_readme_rejected(SAMPLE_ROW.sub(" 1.0.0 |", ""), "README.md")
+  end
+
+  def test_aborts_when_readme_row_is_incomplete_or_malformed
+    [
+      "| Sample | `sample-app` | 1.0.0 |\n",
+      "| Sample | `sample-app` | 1.0.0 | Universal |\n",
+      SAMPLE_ROW.sub(" |\n", "\n"),
+      SAMPLE_ROW.sub(" |\n", " | extra |\n"),
+      SAMPLE_ROW.sub("Sample", "\t"),
+      SAMPLE_ROW.sub("Universal", " \t"),
+      SAMPLE_ROW.sub("[url](https://example.com)", ""),
+      SAMPLE_ROW.sub("1.0.0", "\t"),
+      SAMPLE_ROW.sub("1.0.0", "\n1.0.0")
+    ].each { |row| assert_readme_rejected(row, "README.md") }
+  end
+
+  def test_aborts_when_readme_row_missing_or_duplicated
+    [
+      SAMPLE_ROW.sub("sample-app", "other-app"),
+      SAMPLE_ROW * 2,
+      SAMPLE_ROW + SAMPLE_ROW.sub("1.0.0", ""),
+      SAMPLE_ROW + "| S2 |\t`sample-app`\t| invalid version |\n",
+      "| S2 | `sample-app`\n" + SAMPLE_ROW
+    ].each { |readme| assert_readme_rejected(readme, "Expected exactly one match") }
   end
 end

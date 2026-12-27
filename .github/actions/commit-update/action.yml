@@ -20,7 +20,7 @@ inputs:
     description: 'New ARM SHA256 checksum'
     required: false
   new_version_display:
-    description: 'Display version for README (optional, defaults to new_version)'
+    description: 'README version, either new_version (default) or its part before the first comma'
     required: false
   download_url:
     description: 'Source URL for the download'
