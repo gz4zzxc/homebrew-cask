@@ -187,6 +187,63 @@ class UpdateRbTest < Minitest::Test
     end
   end
 
+  def test_read_only_target_leaves_both_files_intact_and_allows_retry
+    ["Casks/sample-app.rb", "README.md"].each do |target|
+      with_sample(SAMPLE_ROW) do |dir, cask|
+        path = File.join(dir, target)
+        File.chmod(0444, path)
+        out, err, status = run_update(dir, SAMPLE_UPDATE)
+
+        refute status.success?, target
+        assert_empty out
+        assert_includes err, target
+        assert_equal cask, File.binread(File.join(dir, "Casks/sample-app.rb"))
+        assert_equal SAMPLE_ROW, File.binread(File.join(dir, "README.md"))
+        assert_equal 0444, File.stat(path).mode & 07777
+
+        File.chmod(0640, path)
+        _out, err, status = run_update(dir, SAMPLE_UPDATE)
+        assert status.success?, err
+        assert_equal 0640, File.stat(path).mode & 07777
+        assert_equal cask.sub("1.0.0", "1.1.0").sub(OLD_SHA, NEW_SHA), File.binread(File.join(dir, "Casks/sample-app.rb"))
+        assert_equal SAMPLE_ROW.sub("1.0.0", "1.1.0"), File.binread(File.join(dir, "README.md"))
+      end
+    end
+  end
+
+  def test_rename_failure_preserves_originals_and_cleans_up
+    ["Casks/sample-app.rb", "README.md"].each do |target|
+      with_sample(SAMPLE_ROW) do |dir, cask|
+        File.write(File.join(dir, "fail_rename.rb"), <<~'RUBY')
+          module FailRename
+            def rename(source, destination)
+              raise Errno::EIO, "injected failure" if destination == ENV.fetch("FAIL_TARGET")
+              super
+            end
+          end
+          File.singleton_class.prepend(FailRename)
+        RUBY
+        cask_path = File.join(dir, "Casks/sample-app.rb")
+        readme_path = File.join(dir, "README.md")
+        File.chmod(0750, cask_path)
+        File.chmod(0640, readme_path)
+        env = SAMPLE_UPDATE.merge("RUBYOPT" => "-r./fail_rename", "FAIL_TARGET" => target)
+        out, err, status = run_update(dir, env)
+
+        refute status.success?
+        assert_empty out
+        assert_includes err, "Failed to replace #{target}"
+        assert_includes err, "injected failure"
+        assert_equal cask, File.binread(cask_path)
+        assert_equal SAMPLE_ROW, File.binread(readme_path)
+        assert_equal 0750, File.stat(cask_path).mode & 07777
+        assert_equal 0640, File.stat(readme_path).mode & 07777
+        assert_equal ["Casks", "README.md", "fail_rename.rb"], Dir.children(dir).sort
+        assert_equal ["sample-app.rb"], Dir.children(File.join(dir, "Casks"))
+      end
+    end
+  end
+
   def test_preserves_horizontal_padding_and_other_rows
     other = SAMPLE_ROW.sub("sample-app", "sample-app-pro")
     [
